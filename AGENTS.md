@@ -1,8 +1,12 @@
 # ute-demo-nodejs
 
+UTE Specification v1.1: https://app.notion.com/p/42b835bcec6d8181ab68e72f3c344479
+
 Node.js Express demo web app (EJS views, optional MongoDB todo app, Redis
 sessions, Microsoft Entra ID login, App Insights and Prometheus metrics). It is
-the reference implementation of the delegated Docker Compose release path.
+the reference service for the Jenkins pipeline: it builds, tests and publishes
+its image to GHCR and deploys nothing; deployment comes through a gitops pull
+request.
 
 ## Stack and layout
 
@@ -10,8 +14,8 @@ the reference implementation of the delegated Docker Compose release path.
   (`server.mjs`, `routes/`, `views/`, `todo/`, `public/`).
 - HTTP integration tests are httpYac `.http` files in `src/tests/`; the k6 load
   test is `tests/load/smoke.js`.
-- Container: `Dockerfile`; local stack `docker-compose.yml`; release stack and
-  Kubernetes/Azure assets in `deploy/`.
+- Container: `Dockerfile` (base pinned by digest, kept current by Renovate,
+  `renovate.json`); local-only stack `docker-compose.yml` on `127.0.0.1`.
 - Configuration is read from environment variables; `.env.example` lists them.
 
 ## Commands
@@ -28,20 +32,22 @@ the reference implementation of the delegated Docker Compose release path.
 
 - GitHub Actions `CI` (`.github/workflows/ci.yml`) calls
   `ute-workspace/ci-templates` `node-ci.yml@v1` with Node 20 in `src/`.
-- Jenkins (`Jenkinsfile`) calls `jenkins-library` `nodeContainerRelease`:
-  install, lint, HTTP tests, image build and healthcheck on every branch and
-  pull request; gitleaks, SonarQube and Trivy/Syft when enabled in the Config
-  File. See `docs/ci-cd.md`.
+- Jenkins (`Jenkinsfile`) calls `jenkins-library` `nodeContainerRelease`
+  with `publishOnly: true`: install, lint, HTTP tests, image build and
+  healthcheck on every branch and pull request, GHCR publication on a release
+  tag; gitleaks, SonarQube and Trivy/Syft when enabled in the Config File. See
+  `docs/ci-cd.md`.
+- pre-commit (`.pre-commit-config.yaml`) runs gitleaks with
+  `.gitleaks-baseline.json` before each commit.
 
 ## Project rules
 
 - Stage logic belongs in `jenkins-library`; keep the `Jenkinsfile` a thin call.
-- Releases are annotated `vX.Y.Z` tags; deployment runs through Semaphore with
-  an immutable GHCR digest (`docs/delivery.md`, `docs/deployment.md`,
-  `docs/rollback.md`). Jenkins never connects to a deployment target.
+- Releases are annotated `vX.Y.Z` tags that publish an immutable GHCR image.
+  No deployment manifests, triggers or runtime secrets live here; Jenkins
+  never connects to a deployment target.
 - The Jenkins Config File names credential IDs only, never secret values.
-- Runtime secrets for releases live SOPS-encrypted in `deploy/secrets/`;
-  `SESSION_SECRET` is required when `NODE_ENV=production`.
+- `SESSION_SECRET` is required when `NODE_ENV=production`.
 - Known gitleaks findings are recorded in `.gitleaks-baseline.json`.
 - `CHANGELOG.md` is for releases only.
 - `.claude/settings.json` denies reading or editing env files, secrets and keys

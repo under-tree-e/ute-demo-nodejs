@@ -1,16 +1,16 @@
 # syntax=docker/dockerfile:1
-FROM node:22-alpine
+# Pinned by digest; Renovate (renovate.json) keeps the digest current.
+FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
 
-# node:22-alpine is a floating tag; its bundled libssl3/libcrypto3
-# packages can drift from the upstream tag over time. Upgrade them at
-# build time so the image carries current Alpine package fixes.
+# Alpine package fixes can land before Renovate moves the digest. Upgrade
+# them at build time so the image carries current Alpine package fixes.
 RUN apk --no-cache upgrade
 
 ARG VERSION=dev
 ARG VCS_REF=unknown
 
 LABEL org.opencontainers.image.title="UTE Demo Node.js" \
-      org.opencontainers.image.description="Demo Node.js service used to validate the UTE release path" \
+      org.opencontainers.image.description="Demo Node.js service used as the reference service for the UTE Jenkins pipeline" \
       org.opencontainers.image.source="https://github.com/under-tree-e/ute-demo-nodejs" \
       org.opencontainers.image.version="$VERSION" \
       org.opencontainers.image.revision="$VCS_REF"

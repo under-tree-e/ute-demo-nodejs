@@ -1,41 +1,30 @@
-# Local development manifest. Production-like delivery uses
-# deploy/compose/docker-compose.release.yml through Semaphore/Ansible.
+# Local development only: `docker compose up` serves the app on
+# http://127.0.0.1:${UTE_DEMO_NODEJS_DEV_PORT:-8110}. Nothing in this
+# repository deploys the demo; deployment comes through a gitops pull request.
 services:
   ute-demo-nodejs:
-    image: node:22-alpine
+    image: node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
     container_name: ute-demo-nodejs-dev
     working_dir: /app
     ports:
-      - "${UTE_DEMO_NODEJS_DEV_PORT:-8110}:3000"
+      - "127.0.0.1:${UTE_DEMO_NODEJS_DEV_PORT:-8110}:3000"
     environment:
       NODE_ENV: development
       PORT: 3000
       SESSION_COOKIE_SECURE: "false"
       TRUST_PROXY: "false"
     env_file:
-      - .env
+      - path: .env
+        required: false
     volumes:
       - ./src:/app
       - demo_nodejs_node_modules_volume:/app/node_modules
     command: >
       sh -c "
-        test -d /app/node_modules || npm install &&
+        test -d /app/node_modules/.bin || npm install &&
         npm run watch
       "
-    labels:
-      - traefik.enable=true
-      - traefik.http.routers.ute-demo-nodejs-dev.entrypoints=https
-      - traefik.http.routers.ute-demo-nodejs-dev.rule=Host(`${UTE_DEMO_NODEJS_DEV_HOST:-utdn.order.home.under-tree-e.com}`)
-      - traefik.http.routers.ute-demo-nodejs-dev.tls=true
-      - traefik.http.services.ute-demo-nodejs-dev.loadbalancer.server.port=3000
-    networks:
-      - dev_network
 
 volumes:
   demo_nodejs_node_modules_volume:
     name: demo_nodejs_node_modules_volume
-
-networks:
-  dev_network:
-    external: true
-    name: ${UTE_DEMO_NODEJS_DEV_TRAEFIK_NETWORK:-dev_network}

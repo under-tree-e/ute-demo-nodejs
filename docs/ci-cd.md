@@ -19,11 +19,13 @@ The Jenkins multibranch pipeline has two boundaries:
 - every branch and pull request: exact dependency install, lint, HTTP tests,
   OCI build and a container healthcheck;
 - an annotated semantic version tag (`vX.Y.Z`): a non-overwritable GHCR tag is
-  published, converted to an immutable digest, resolved through `inventory`
-  and handed to Semaphore as a non-secret deployment request.
+  published and its immutable digest recorded.
 
-Jenkins never SSHes to a deployment target. Semaphore runs the Ansible playbook
-and reports the final task result back to Jenkins.
+The `Jenkinsfile` passes `publishOnly: true`: no promotion or deployment stage
+runs, and Jenkins never connects to a deployment target. A deployment, when one
+is wanted, is a pull request to the `gitops` repository that names the digest.
+The GHCR push credential is the `registryCredentialsId` parameter in the
+`Jenkinsfile` (`ghcr-under-tree-e-publish`), a credential ID, never a value.
 
 ## Config File contents (`ute-demo-nodejs-cicd-config`, Properties type)
 
@@ -31,32 +33,18 @@ Set these **non-secret environment variables** as `KEY=value` lines:
 
 | Variable | Value |
 |---|---|
-| `INVENTORY_REPOSITORY` | `ute-workspace/inventory` |
-| `INVENTORY_REF` | `main` |
-| `SEMAPHORE_URL` | Semaphore base URL without a trailing slash |
-| `SEMAPHORE_PROJECT_ID` | numeric project ID for the automation project |
-| `SEMAPHORE_TEMPLATE_ID` | numeric Ansible deployment task-template ID |
 | `SECRET_SCAN_ENABLED` | `true` to run the containerized gitleaks secret-scan stage (blocking — fails the build on any real finding) |
 | `SONARQUBE_ENABLED` | `true` — the SonarQube installation, credential, and webhook are configured (Quality Gate blocks the build) |
 | `SONARQUBE_SERVER` | `SonarQube` — the Jenkins SonarQube installation name (`Manage Jenkins` → `System` → `SonarQube servers`) |
 | `SUPPLY_CHAIN_SCAN_ENABLED` | `true` to run containerized Trivy (HIGH/CRITICAL fails the build) and Syft (CycloneDX SBOM artifact) — no agent binary install needed |
-| `SEMAPHORE_DEPLOY_TIMEOUT_SECONDS` | optional; default `900` |
 | `PERFORMANCE_TEST_ENABLED` | `true` to run a k6 load test (`tests/load/smoke.js`) against a release-tag build only — advisory, never fails the build; results are archived as `artifacts/k6-summary.json` |
 
-Set these **credential IDs**, never token values, in the same file:
+The Config File holds no credential IDs: the only credential, the GHCR push
+credential, is named in the `Jenkinsfile`. The credential itself (the Jenkins
+Credentials store entry, username/password with GHCR package write for
+`under-tree-e/ute-demo-nodejs`) is created separately in Jenkins Credentials.
 
-| Variable | Credential type | Minimum access |
-|---|---|---|
-| `GHCR_PUBLISH_CREDENTIALS_ID` | Username/password | GHCR package write for `under-tree-e/ute-demo-nodejs` |
-| `INVENTORY_GIT_CREDENTIALS_ID` | GitHub read credential | read `ute-workspace/inventory` |
-| `PLATFORM_API_GIT_CREDENTIALS_ID` | GitHub read credential | read `ute-workspace/platform-api` |
-| `SEMAPHORE_API_TOKEN_CREDENTIALS_ID` | Secret text | create/read only the required Semaphore deployment tasks |
-
-The credentials themselves (the actual Jenkins Credentials store entries these
-IDs point at) must be created separately in Jenkins Credentials — this Config
-File only ever names IDs, never values.
-
-SonarQube's credential is a system-level exception to that: it lives on the
+SonarQube's credential is not named in this repository either: it lives on the
 `SonarQube` installation itself (`Manage Jenkins` → `System` → `SonarQube
 servers` → credential), not as a Config-File-referenced ID, because
 `withSonarQubeEnv()` reads it from the installation, not an env var. That
@@ -64,6 +52,15 @@ SonarQube server must also have a webhook configured back to this Jenkins
 controller (`<jenkins-url>/sonarqube-webhook/`) — without it,
 `waitForQualityGate()` blocks for its full timeout on every build before
 failing closed.
+
+## Secret scanning
+
+gitleaks runs twice, with the same baseline (`.gitleaks-baseline.json`):
+
+- before each commit, through the `gitleaks` hook in `.pre-commit-config.yaml`
+  (`pre-commit install` once per clone; `pre-commit run --all-files` checks the
+  whole tree);
+- in Jenkins, as the secret-scan stage when `SECRET_SCAN_ENABLED=true`.
 
 ## Local gates
 

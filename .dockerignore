@@ -10,6 +10,3 @@ reports
 artifacts
 *.log
 *.md
-deploy/kubernetes
-deploy/container-app.bicep
-deploy/readme.md

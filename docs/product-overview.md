@@ -1,23 +1,21 @@
 # Product overview
 
 `ute-demo-nodejs` is a small Node.js/Express demo web application, forked
-from an upstream cloud-native sample, used as the reference workload that
-exercises this platform's CI/CD and deployment paths end-to-end.
+from an upstream cloud-native sample, used as the reference service for the
+platform's Jenkins pipeline.
 
 ## Purpose
 
 - Provide a real, runnable application (not a "hello world") to validate
-  the platform's Jenkins/GitHub Actions build pipeline, GHCR image
-  publishing, Semaphore-delegated Ansible deployment, and the SOPS
-  secrets-delivery convention.
+  the platform's Jenkins build pipeline and GHCR image publishing.
 - Demonstrate common cloud-native application patterns: liveness/readiness
   probes, Prometheus metrics, session storage, optional external
   dependencies (database, third-party API, OAuth login).
 
 ## Users
 
-- Platform engineers validating and demonstrating the release and
-  deployment pipeline.
+- Platform engineers validating and demonstrating the Jenkins release
+  pipeline.
 - Anyone wanting a working example of a containerized Node.js service with
   health checks, metrics, and session handling.
 
@@ -51,12 +49,6 @@ exercises this platform's CI/CD and deployment paths end-to-end.
 ## Current status
 
 - Builds and tests run in CI on every branch and pull request.
-- An annotated release tag publishes an image to GHCR and triggers a
-  Semaphore-delegated Ansible deployment to a sandbox host via Docker
-  Compose.
-- A separate, manually triggered workflow can promote an image digest into
-  the Kubernetes GitOps repository for an Argo CD-managed sandbox
-  deployment; this path is independent of the Compose release path.
-- A sample Helm-based Kubernetes manifest (`deploy/kubernetes/`) and an
-  Azure Container Apps Bicep template (`deploy/container-app.bicep`) are
-  provided as illustrative, unmanaged alternatives.
+- An annotated release tag publishes an image to GHCR; nothing is deployed.
+- Deployment, when it comes, goes through a pull request to the `gitops`
+  repository.
