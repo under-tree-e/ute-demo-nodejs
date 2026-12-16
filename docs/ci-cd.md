@@ -33,9 +33,11 @@ Only `true` or `false` is accepted. To change a switch, pass it to
 `nodeContainerRelease` in the `Jenkinsfile`; environment variables such as
 `SECRET_SCAN_ENABLED` no longer change the build.
 
-The SonarQube analysis always runs, on the Jenkins installation named
-`SonarQube`; a failed Quality Gate, or an analysis that could not run, fails
-the build. Its credential lives on that installation (`Manage Jenkins` →
+The SonarQube analysis always runs, on the Jenkins SonarQube installation
+named `SonarQube` unless the `SONARQUBE_SERVER` environment variable names
+another one; a failed Quality Gate, or an analysis that could not run, fails
+the build. The library polls the analysis result itself, so no SonarQube
+webhook back to Jenkins is needed. Its credential lives on that installation (`Manage Jenkins` →
 `System` → `SonarQube servers`), not in this repository. The only credential
 this repository names is the GHCR push credential in the `Jenkinsfile`; the
 credential itself (username/password with GHCR package write for
