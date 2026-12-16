@@ -35,8 +35,8 @@ request.
 - Jenkins (`Jenkinsfile`) calls `jenkins-library` `nodeContainerRelease`
   with `publishOnly: true`: install, lint, HTTP tests, image build and
   healthcheck on every branch and pull request, GHCR publication on a release
-  tag; gitleaks, SonarQube and Trivy/Syft when enabled in the Config File. See
-  `docs/ci-cd.md`.
+  tag; gitleaks, SonarQube and Trivy/Syft by default (step parameters, no
+  Config File). See `docs/ci-cd.md`.
 - pre-commit (`.pre-commit-config.yaml`) runs gitleaks with
   `.gitleaks-baseline.json` before each commit.
 
@@ -46,7 +46,7 @@ request.
 - Releases are annotated `vX.Y.Z` tags that publish an immutable GHCR image.
   No deployment manifests, triggers or runtime secrets live here; Jenkins
   never connects to a deployment target.
-- The Jenkins Config File names credential IDs only, never secret values.
+- The `Jenkinsfile` names credential IDs only, never secret values.
 - `SESSION_SECRET` is required when `NODE_ENV=production`.
 - Known gitleaks findings are recorded in `.gitleaks-baseline.json`.
 - `CHANGELOG.md` is for releases only.

@@ -4,15 +4,9 @@ The `Jenkinsfile` itself is a thin call into `jenkins-library`'s
 `nodeContainerRelease` shared step (`@Library('jenkins-library') _`)
 — stage logic lives there, not in this repo.
 
-The shared step's first stage loads all non-secret config below from a
-**Jenkins Config File Provider Properties file** (`sharedConfigFileId:
-'ute-demo-nodejs-cicd-config'` in the `Jenkinsfile`, defined under the
-`ute` Folder in Jenkins itself — Manage Jenkins has no
-Environment Injector folder/job "Environment Variables" section usable
-for Multibranch Pipeline items, so this is the mechanism instead) and
-sets each key as an env var before any other stage runs. Every stage
-downstream reads them the exact same way a folder-level env var would
-have been read.
+The step needs no Jenkins Config File: its scan switches are step parameters
+with safe defaults (jenkins-library `v1.4.0` and later), and this `Jenkinsfile`
+keeps the defaults.
 
 The Jenkins multibranch pipeline has two boundaries:
 
@@ -27,31 +21,25 @@ is wanted, is a pull request to the `gitops` repository that names the digest.
 The GHCR push credential is the `registryCredentialsId` parameter in the
 `Jenkinsfile` (`ghcr-under-tree-e-publish`), a credential ID, never a value.
 
-## Config File contents (`ute-demo-nodejs-cicd-config`, Properties type)
+## Scans and SonarQube
 
-Set these **non-secret environment variables** as `KEY=value` lines:
+| Parameter | Default | What runs |
+|---|---|---|
+| `secretScan` | `true` | Containerized gitleaks secret scan; a real finding fails the build |
+| `supplyChainScan` | `true` | Containerized Trivy (HIGH/CRITICAL) and Syft (CycloneDX SBOM artifact); blocking on a release tag |
+| `performanceTest` | `false` | k6 load test (`tests/load/smoke.js`) on a release-tag build only; results archived as `artifacts/k6-summary.json` |
 
-| Variable | Value |
-|---|---|
-| `SECRET_SCAN_ENABLED` | `true` to run the containerized gitleaks secret-scan stage (blocking — fails the build on any real finding) |
-| `SONARQUBE_ENABLED` | `true` — the SonarQube installation, credential, and webhook are configured (Quality Gate blocks the build) |
-| `SONARQUBE_SERVER` | `SonarQube` — the Jenkins SonarQube installation name (`Manage Jenkins` → `System` → `SonarQube servers`) |
-| `SUPPLY_CHAIN_SCAN_ENABLED` | `true` to run containerized Trivy (HIGH/CRITICAL fails the build) and Syft (CycloneDX SBOM artifact) — no agent binary install needed |
-| `PERFORMANCE_TEST_ENABLED` | `true` to run a k6 load test (`tests/load/smoke.js`) against a release-tag build only — advisory, never fails the build; results are archived as `artifacts/k6-summary.json` |
+Only `true` or `false` is accepted. To change a switch, pass it to
+`nodeContainerRelease` in the `Jenkinsfile`; environment variables such as
+`SECRET_SCAN_ENABLED` no longer change the build.
 
-The Config File holds no credential IDs: the only credential, the GHCR push
-credential, is named in the `Jenkinsfile`. The credential itself (the Jenkins
-Credentials store entry, username/password with GHCR package write for
+The SonarQube analysis always runs, on the Jenkins installation named
+`SonarQube`; a failed Quality Gate, or an analysis that could not run, fails
+the build. Its credential lives on that installation (`Manage Jenkins` →
+`System` → `SonarQube servers`), not in this repository. The only credential
+this repository names is the GHCR push credential in the `Jenkinsfile`; the
+credential itself (username/password with GHCR package write for
 `under-tree-e/ute-demo-nodejs`) is created separately in Jenkins Credentials.
-
-SonarQube's credential is not named in this repository either: it lives on the
-`SonarQube` installation itself (`Manage Jenkins` → `System` → `SonarQube
-servers` → credential), not as a Config-File-referenced ID, because
-`withSonarQubeEnv()` reads it from the installation, not an env var. That
-SonarQube server must also have a webhook configured back to this Jenkins
-controller (`<jenkins-url>/sonarqube-webhook/`) — without it,
-`waitForQualityGate()` blocks for its full timeout on every build before
-failing closed.
 
 ## Secret scanning
 
@@ -60,7 +48,7 @@ gitleaks runs twice, with the same baseline (`.gitleaks-baseline.json`):
 - before each commit, through the `gitleaks` hook in `.pre-commit-config.yaml`
   (`pre-commit install` once per clone; `pre-commit run --all-files` checks the
   whole tree);
-- in Jenkins, as the secret-scan stage when `SECRET_SCAN_ENABLED=true`.
+- in Jenkins, as the secret-scan stage (`secretScan: true`, the default).
 
 ## Local gates
 
