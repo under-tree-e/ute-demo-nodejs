@@ -4,66 +4,53 @@ The `Jenkinsfile` itself is a thin call into `jenkins-library`'s
 `nodeContainerRelease` shared step (`@Library('jenkins-library') _`)
 — stage logic lives there, not in this repo.
 
-The shared step's first stage loads all non-secret config below from a
-**Jenkins Config File Provider Properties file** (`sharedConfigFileId:
-'ute-demo-nodejs-cicd-config'` in the `Jenkinsfile`, defined under the
-`ute` Folder in Jenkins itself — Manage Jenkins has no
-Environment Injector folder/job "Environment Variables" section usable
-for Multibranch Pipeline items, so this is the mechanism instead) and
-sets each key as an env var before any other stage runs. Every stage
-downstream reads them the exact same way a folder-level env var would
-have been read.
+The step needs no Jenkins Config File: its scan switches are step parameters
+with safe defaults (jenkins-library `v1.4.0` and later), and this `Jenkinsfile`
+keeps the defaults.
 
 The Jenkins multibranch pipeline has two boundaries:
 
 - every branch and pull request: exact dependency install, lint, HTTP tests,
   OCI build and a container healthcheck;
 - an annotated semantic version tag (`vX.Y.Z`): a non-overwritable GHCR tag is
-  published, converted to an immutable digest, resolved through `inventory`
-  and handed to Semaphore as a non-secret deployment request.
+  published and its immutable digest recorded.
 
-Jenkins never SSHes to a deployment target. Semaphore runs the Ansible playbook
-and reports the final task result back to Jenkins.
+The `Jenkinsfile` passes `publishOnly: true`: no promotion or deployment stage
+runs, and Jenkins never connects to a deployment target. A deployment, when one
+is wanted, is a pull request to the `gitops` repository that names the digest.
+The GHCR push credential is the `registryCredentialsId` parameter in the
+`Jenkinsfile` (`ghcr-under-tree-e-publish`), a credential ID, never a value.
 
-## Config File contents (`ute-demo-nodejs-cicd-config`, Properties type)
+## Scans and SonarQube
 
-Set these **non-secret environment variables** as `KEY=value` lines:
-
-| Variable | Value |
-|---|---|
-| `INVENTORY_REPOSITORY` | `ute-workspace/inventory` |
-| `INVENTORY_REF` | `main` |
-| `SEMAPHORE_URL` | Semaphore base URL without a trailing slash |
-| `SEMAPHORE_PROJECT_ID` | numeric project ID for the automation project |
-| `SEMAPHORE_TEMPLATE_ID` | numeric Ansible deployment task-template ID |
-| `SECRET_SCAN_ENABLED` | `true` to run the containerized gitleaks secret-scan stage (blocking — fails the build on any real finding) |
-| `SONARQUBE_ENABLED` | `true` — the SonarQube installation, credential, and webhook are configured (Quality Gate blocks the build) |
-| `SONARQUBE_SERVER` | `SonarQube` — the Jenkins SonarQube installation name (`Manage Jenkins` → `System` → `SonarQube servers`) |
-| `SUPPLY_CHAIN_SCAN_ENABLED` | `true` to run containerized Trivy (HIGH/CRITICAL fails the build) and Syft (CycloneDX SBOM artifact) — no agent binary install needed |
-| `SEMAPHORE_DEPLOY_TIMEOUT_SECONDS` | optional; default `900` |
-| `PERFORMANCE_TEST_ENABLED` | `true` to run a k6 load test (`tests/load/smoke.js`) against a release-tag build only — advisory, never fails the build; results are archived as `artifacts/k6-summary.json` |
-
-Set these **credential IDs**, never token values, in the same file:
-
-| Variable | Credential type | Minimum access |
+| Parameter | Default | What runs |
 |---|---|---|
-| `GHCR_PUBLISH_CREDENTIALS_ID` | Username/password | GHCR package write for `under-tree-e/ute-demo-nodejs` |
-| `INVENTORY_GIT_CREDENTIALS_ID` | GitHub read credential | read `ute-workspace/inventory` |
-| `PLATFORM_API_GIT_CREDENTIALS_ID` | GitHub read credential | read `ute-workspace/platform-api` |
-| `SEMAPHORE_API_TOKEN_CREDENTIALS_ID` | Secret text | create/read only the required Semaphore deployment tasks |
+| `secretScan` | `true` | Containerized gitleaks secret scan; a real finding fails the build |
+| `supplyChainScan` | `true` | Containerized Trivy (HIGH/CRITICAL) and Syft (CycloneDX SBOM artifact); blocking on a release tag |
+| `performanceTest` | `false` | k6 load test (`tests/load/smoke.js`) on a release-tag build only; results archived as `artifacts/k6-summary.json` |
 
-The credentials themselves (the actual Jenkins Credentials store entries these
-IDs point at) must be created separately in Jenkins Credentials — this Config
-File only ever names IDs, never values.
+Only `true` or `false` is accepted. To change a switch, pass it to
+`nodeContainerRelease` in the `Jenkinsfile`; environment variables such as
+`SECRET_SCAN_ENABLED` no longer change the build.
 
-SonarQube's credential is a system-level exception to that: it lives on the
-`SonarQube` installation itself (`Manage Jenkins` → `System` → `SonarQube
-servers` → credential), not as a Config-File-referenced ID, because
-`withSonarQubeEnv()` reads it from the installation, not an env var. That
-SonarQube server must also have a webhook configured back to this Jenkins
-controller (`<jenkins-url>/sonarqube-webhook/`) — without it,
-`waitForQualityGate()` blocks for its full timeout on every build before
-failing closed.
+The SonarQube analysis always runs, on the Jenkins SonarQube installation
+named `SonarQube` unless the `SONARQUBE_SERVER` environment variable names
+another one; a failed Quality Gate, or an analysis that could not run, fails
+the build. The library polls the analysis result itself, so no SonarQube
+webhook back to Jenkins is needed. Its credential lives on that installation (`Manage Jenkins` →
+`System` → `SonarQube servers`), not in this repository. The only credential
+this repository names is the GHCR push credential in the `Jenkinsfile`; the
+credential itself (username/password with GHCR package write for
+`under-tree-e/ute-demo-nodejs`) is created separately in Jenkins Credentials.
+
+## Secret scanning
+
+gitleaks runs twice, with the same baseline (`.gitleaks-baseline.json`):
+
+- before each commit, through the `gitleaks` hook in `.pre-commit-config.yaml`
+  (`pre-commit install` once per clone; `pre-commit run --all-files` checks the
+  whole tree);
+- in Jenkins, as the secret-scan stage (`secretScan: true`, the default).
 
 ## Local gates
 

@@ -53,18 +53,13 @@ app starts and runs with none of them configured. See
 - Azure Application Insights — telemetry
   (`APPLICATIONINSIGHTS_CONNECTION_STRING`).
 - GHCR — container image registry for published releases.
-- `inventory`, Semaphore, and Ansible — deployment delegation (see
-  Deployment model).
 
 ## Environments
 
 - Local: `docker-compose.yml`, mounts `src/` for live reload, plain HTTP,
-  insecure cookies, no Traefik TLS.
-- Sandbox: deployed via the Compose release path onto a real sandbox
-  host behind Traefik, or via the Kubernetes GitOps promotion path into a
-  sandbox cluster; the two paths are independent and use different
-  manifests (`deploy/compose/`, `deploy/kubernetes/`).
-- Production: not yet in use for this application.
+  insecure cookies, published on `127.0.0.1` only.
+- No deployed environment: this repository deploys nothing. A future
+  deployment comes through a pull request to the `gitops` repository.
 
 ## Security model
 
@@ -73,42 +68,29 @@ app starts and runs with none of them configured. See
   environments). `trust proxy` is enabled only when `TRUST_PROXY=true`.
 - `SESSION_SECRET` must be injected via environment for a production
   runtime; the process refuses to start without one outside development.
-- Runtime secrets are delivered as a SOPS-encrypted file
-  (`deploy/secrets/runtime.env.sops`), decrypted only on the Ansible
-  executor and merged with non-secret values into the target host's
-  `/opt/runtime/<service>.env`; the plaintext is never written to the
-  target host's git checkout or to this repository.
+- This repository holds no runtime secrets; a deployment supplies them
+  through the platform's secret store, never through this repository.
 - The container image drops the `npm`/`npx` binaries and npm's own
   bundled dependencies at build time; the running container never
   invokes `npm`.
 
-## Deployment model
+## Release model
 
 ```text
-Jenkins (build/test) → GHCR (immutable digest) → inventory request
-→ Semaphore task → Ansible (compose_release) → Docker Compose → healthcheck
+Jenkins (lint, tests, image build, healthcheck) → GHCR (immutable tag and digest)
 ```
 
 - Jenkins is the primary CI/CD path (`Jenkinsfile`, shared
-  `nodeContainerRelease` pipeline step); GitHub Actions
-  (`.github/workflows/ci.yml`, `release.yml`) is the compatible fallback
-  path and must use protected environments for any deployment action.
+  `nodeContainerRelease` step with `publishOnly: true`); GitHub Actions
+  (`.github/workflows/ci.yml`, `release.yml`) stays until ci-templates
+  consumers move to Jenkins.
 - Every branch and pull request: dependency install, lint, HTTP
   integration tests, image build, container healthcheck.
-- An annotated `vX.Y.Z` tag: publishes an immutable GHCR digest, resolves
-  the deployment through `inventory`, and hands it to Semaphore as a
-  non-secret deployment request; Semaphore runs the Ansible playbook
-  against the target host and reports the result back to Jenkins.
-  Jenkins never connects to a deployment target directly.
-- A separate, manually dispatched GitHub Actions workflow
-  (`promote-kubernetes-sandbox.yml`) opens a PR against the `gitops`
-  repository's Kustomize overlay for an image digest; Argo CD reconciles
-  only the merged state.
-- Only an immutable release tag or `@sha256:` digest is ever deployed,
-  never `latest`.
-- Sandbox host provisioning, inventory, and destroy-safety rules are
-  defined once in the platform repository and apply here unchanged (see
-  `platform` `docs/platform/host-lifecycle/rules.md`).
+- An annotated `vX.Y.Z` tag: publishes the image to GHCR and records its
+  immutable digest. Nothing is deployed and no promotion runs; Jenkins
+  never connects to a deployment target.
+- A deployment, when one is wanted, is a pull request to the `gitops`
+  repository that names the published `@sha256:` digest, never `latest`.
 
 ## Observability
 
@@ -133,13 +115,10 @@ Jenkins (build/test) → GHCR (immutable digest) → inventory request
 
 ## Constraints
 
-- Deployment uses only an immutable release tag or digest, never a
-  moving branch or `latest` (`docs/delivery.md`).
-- Secrets are decrypted only on the Ansible executor, never written
-  in plaintext to the target host or to this repository
-  (`deploy/secrets/README.md`).
-- The Compose and Kubernetes GitOps deployment paths are independent;
-  promoting an image to one does not affect the other.
+- Only an immutable release tag or `@sha256:` digest is published for
+  deployment, never a moving branch or `latest`.
+- No deployment manifests, runtime secrets or deployment triggers live in
+  this repository.
 
 ## Exceptions
 

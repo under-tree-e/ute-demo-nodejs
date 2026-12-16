@@ -29,8 +29,9 @@ image: ## Build a local OCI image (override IMAGE_TAG or IMAGE)
 		--build-arg VCS_REF=$$(git rev-parse --short HEAD) .
 
 image-smoke: ## Start the local image and wait for its Docker healthcheck
-	@name=ute-demo-nodejs-smoke-$$RANDOM; \
-	docker run --detach --rm --name $$name --publish 127.0.0.1::3000 $(IMAGE) >/dev/null; \
+	@name=ute-demo-nodejs-smoke-$$$$; \
+	docker run --detach --rm --name $$name --publish 127.0.0.1::3000 \
+		--env SESSION_SECRET=local-smoke-only --env SESSION_COOKIE_SECURE=false $(IMAGE) >/dev/null; \
 	trap 'docker rm -f $$name >/dev/null 2>&1 || true' EXIT; \
 	for attempt in $$(seq 1 30); do \
 		status=$$(docker inspect --format '{{.State.Health.Status}}' $$name); \
@@ -49,4 +50,4 @@ run: install ## Start the app locally with the development environment
 	cd $(SRC_DIR) && npm run watch
 
 clean: ## Remove local dependency and CI output directories
-	rm -rf $(SRC_DIR)/node_modules artifacts reports coverage *.log *.pid *.xml deployment-request.json
+	rm -rf $(SRC_DIR)/node_modules artifacts reports coverage *.log *.pid *.xml
